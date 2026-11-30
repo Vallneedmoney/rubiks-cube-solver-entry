@@ -238,6 +238,8 @@ function pruningTable(size, moves, next) {
 }
 
 /** Builds every table once. */
+export { T, COORD, N_TWIST, N_FLIP, N_FRtoBR, N_SLICE1, N_SLICE2, N_URFtoDLF, N_URtoDF, N_URtoUL, N_UBtoDF, N_PARITY, PARITY_MOVE, MOVES2, NEXT1, NEXT2, cornerParity };
+
 export function initTables() {
   if (T.ready) return;
   T.twist = moveTable(true, 'twist', N_TWIST);
@@ -290,6 +292,24 @@ export function initTables() {
     const c = ((i / 2 / N_SLICE2) | 0);
     return (T.URtoDF[c * 18 + m] * N_SLICE2 + T.FRtoBR[slice * 18 + m]) * 2 + PARITY_MOVE[parity][m];
   });
+  // Joint (twist, flip) pruning table (min2phase-style): exact distance to
+  // orient all corners AND all edges. 2187 x 2048.
+  T.twistFlip = new Int8Array(N_TWIST * N_FLIP).fill(-1);
+  {
+    const q = new Int32Array(N_TWIST * N_FLIP);
+    let qh = 0, qt = 0;
+    T.twistFlip[0] = 0; q[qt++] = 0;
+    while (qh < qt) {
+      const idx = q[qh++];
+      const d = T.twistFlip[idx];
+      const tw = (idx / N_FLIP) | 0;
+      const fl = idx % N_FLIP;
+      for (let m = 0; m < 18; m++) {
+        const nidx = T.twist[tw * 18 + m] * N_FLIP + T.flip[fl * 18 + m];
+        if (T.twistFlip[nidx] === -1) { T.twistFlip[nidx] = d + 1; q[qt++] = nidx; }
+      }
+    }
+  }
   T.ready = true;
 }
 
@@ -318,7 +338,21 @@ export function solve(cube, { maxLength = 22, nodes = Infinity, first = false } 
   let spent = 0;
   let stop = false;
 
-  const dist1 = (flip, twist, slice) => Math.max(T.sliceFlip[N_SLICE1 * flip + slice], T.sliceTwist[N_SLICE1 * twist + slice]);
+  // dist1 with short-circuit: the slice tables prune most nodes on their own;
+  // the twistFlip table (4.5MB, cache-hostile) is consulted only when the
+  // slice bound does not already exceed the remaining depth. (When both slice
+  // distances are 0, twistFlip is 0 too, so the togo===0 check needs only them.)
+  const dist1Slice = (flip, twist, slice) => {
+    const a = T.sliceFlip[N_SLICE1 * flip + slice];
+    const b = T.sliceTwist[N_SLICE1 * twist + slice];
+    return a > b ? a : b;
+  };
+  const dist1 = (flip, twist, slice, togo) => {
+    const d = dist1Slice(flip, twist, slice);
+    if (d > togo) return d;
+    const t = T.twistFlip[twist * N_FLIP + flip];
+    return t > d ? t : d;
+  };
   const dist2 = (urtodf, urftodlf, frtobr, parity) =>
     Math.max(T.sliceURtoDFParity[(N_SLICE2 * urtodf + frtobr) * 2 + parity], T.sliceURFtoDLFParity[(N_SLICE2 * urftodlf + frtobr) * 2 + parity]);
 
@@ -373,10 +407,10 @@ export function solve(cube, { maxLength = 22, nodes = Infinity, first = false } 
       return;
     }
     if (togo === 0) {
-      if (dist1(flip, twist, slice) === 0 && (depth === 0 || !IN_MOVES2[path[depth - 1]])) startPhase2(depth);
+      if (dist1Slice(flip, twist, slice) === 0 && (depth === 0 || !IN_MOVES2[path[depth - 1]])) startPhase2(depth);
       return;
     }
-    if (dist1(flip, twist, slice) > togo) return;
+    if (dist1(flip, twist, slice, togo) > togo) return;
     const next = NEXT1[last];
     for (let k = 0; k < next.length; k++) {
       const m = next[k];

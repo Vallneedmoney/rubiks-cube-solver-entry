@@ -12,7 +12,8 @@ A Rubik's Cube solver built for the [make.fun](https://make.fun) bounty
 ## How it works
 
 Herbert Kociemba's two-phase algorithm as cubejs 1.3.2 implements it
-(`twophase.mjs` / `cube.mjs`, MIT — see `LICENSE` and `NOTICE`), run as a
+(`twophase.mjs` / `cube.mjs`, MIT — see `LICENSE` and `NOTICE`), with an
+added joint twist+flip pruning table in `twophase.mjs`, run as a
 multi-start search over the cube's symmetries (`sym.mjs`, authored):
 
 1. **Guaranteed floor.** Take a first solution (`maxLength: 22`,
@@ -27,8 +28,8 @@ multi-start search over the cube's symmetries (`sym.mjs`, authored):
    original cube before it is kept.
 
 Budgets are counted in search nodes, never wall-clock time, so two runs
-write byte-identical outputs. Local practice-set score: **703,035**
-(mean solution length 18.7; house baseline 564,967).
+write byte-identical outputs. Local practice-set score: **715,552**
+(mean solution length 18.5; house baseline 564,967).
 
 ## Run
 
